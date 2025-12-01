@@ -17,10 +17,17 @@ const teamRoutes = require('./routes/teamRoutes')
 const galleryRoutes = require('./routes/galleryRoutes')
 const donateRoutes = require('./routes/donateRoutes')
 const contactRoutes = require('./routes/contactRoutes')
+const imageRoutes = require('./routes/imageRoutes')
 
 connectDB()
 
 const app = express()
+
+// Request Logging Middleware - Place at the very top
+app.use((req, res, next) => {
+  console.log(`[Server] ${req.method} ${req.url}`);
+  next();
+});
 
 app.use(
   cors({
@@ -33,8 +40,8 @@ app.use(
 )
 
 app.set('trust proxy', 1)
-app.use(express.json({ limit: '50mb' }))
-app.use(express.urlencoded({ extended: true, limit: '50mb' }))
+app.use(express.json({ limit: '100mb' }))
+app.use(express.urlencoded({ extended: true, limit: '100mb' }))
 
 const sessionSecret = process.env.SESSION_SECRET || 'default_secret'
 app.use(session({
@@ -65,6 +72,7 @@ app.use('/api/team', teamRoutes)
 app.use('/api/gallery', galleryRoutes)
 app.use('/api/donate', donateRoutes)
 app.use('/api/contact', contactRoutes)
+app.use('/api/images', imageRoutes)
 
 app.use(notFound)
 app.use(errorHandler)

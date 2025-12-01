@@ -1,5 +1,5 @@
 const Donate = require('../models/donateModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 const getDonateData = async (req, res, next) => {
   try {
@@ -38,7 +38,16 @@ const updateDonateImage = async (req, res, next) => {
     let donate = await Donate.findOne()
     if (!donate) donate = await Donate.create({})
     
-    donate.image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    // Check if old image exists and is a GridFS url
+    if (donate.image && donate.image.startsWith('/api/images/')) {
+        const id = donate.image.split('/').pop()
+        await deleteFromGridFS(id)
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
+    
+    donate.image = imageUrl
     await donate.save()
     res.json(donate)
   } catch (error) {

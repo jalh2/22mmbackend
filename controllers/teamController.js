@@ -1,5 +1,5 @@
 const { TeamHeader, TeamMember } = require('../models/teamModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 // Header
 const getHeader = async (req, res, next) => {
@@ -31,7 +31,17 @@ const updateHeaderImage = async (req, res, next) => {
     if (!req.file) throw new Error('No image file provided')
     let header = await TeamHeader.findOne()
     if (!header) header = await TeamHeader.create({})
-    header.image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    
+    // Check if old image exists and is a GridFS url
+    if (header.image && header.image.startsWith('/api/images/')) {
+        const id = header.image.split('/').pop()
+        await deleteFromGridFS(id)
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
+    
+    header.image = imageUrl
     await header.save()
     res.json(header)
   } catch (error) {
@@ -95,6 +105,10 @@ const deleteMember = async (req, res, next) => {
   try {
     const member = await TeamMember.findById(req.params.id)
     if (member) {
+      if (member.image && member.image.startsWith('/api/images/')) {
+          const id = member.image.split('/').pop()
+          await deleteFromGridFS(id)
+      }
       await member.deleteOne()
       res.json({ message: 'Member removed' })
     } else {
@@ -111,7 +125,16 @@ const updateMemberImage = async (req, res, next) => {
     if (!req.file) throw new Error('No image file provided')
     const member = await TeamMember.findById(req.params.id)
     if (member) {
-      member.image = bufferToBase64(req.file.buffer, req.file.mimetype)
+      // Check if old image exists and is a GridFS url
+      if (member.image && member.image.startsWith('/api/images/')) {
+          const id = member.image.split('/').pop()
+          await deleteFromGridFS(id)
+      }
+
+      const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+      const imageUrl = `/api/images/${result.id}`
+      
+      member.image = imageUrl
       await member.save()
       res.json(member)
     } else {

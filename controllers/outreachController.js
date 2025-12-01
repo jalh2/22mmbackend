@@ -1,5 +1,5 @@
 const { OutreachHeader, OutreachInfo, OutreachPost } = require('../models/outreachModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 // Header
 const getHeader = async (req, res, next) => {
@@ -31,7 +31,17 @@ const updateHeaderImage = async (req, res, next) => {
     if (!req.file) throw new Error('No image file provided')
     let header = await OutreachHeader.findOne()
     if (!header) header = await OutreachHeader.create({})
-    header.image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    
+    // Check if old image exists and is a GridFS url
+    if (header.image && header.image.startsWith('/api/images/')) {
+        const id = header.image.split('/').pop()
+        await deleteFromGridFS(id)
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
+    
+    header.image = imageUrl
     await header.save()
     res.json(header)
   } catch (error) {
@@ -69,7 +79,17 @@ const updateInfoImage = async (req, res, next) => {
     if (!req.file) throw new Error('No image file provided')
     let info = await OutreachInfo.findOne()
     if (!info) info = await OutreachInfo.create({})
-    info.image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    
+    // Check if old image exists and is a GridFS url
+    if (info.image && info.image.startsWith('/api/images/')) {
+        const id = info.image.split('/').pop()
+        await deleteFromGridFS(id)
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
+    
+    info.image = imageUrl
     await info.save()
     res.json(info)
   } catch (error) {
@@ -132,6 +152,14 @@ const deletePost = async (req, res, next) => {
   try {
     const post = await OutreachPost.findById(req.params.id)
     if (post) {
+      if (post.images && post.images.length > 0) {
+          for (const img of post.images) {
+              if (img.startsWith('/api/images/')) {
+                  const id = img.split('/').pop()
+                  await deleteFromGridFS(id)
+              }
+          }
+      }
       await post.deleteOne()
       res.json({ message: 'Post removed' })
     } else {
@@ -148,8 +176,9 @@ const addPostImage = async (req, res, next) => {
     if (!req.file) throw new Error('No image file provided')
     const post = await OutreachPost.findById(req.params.id)
     if (post) {
-      const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
-      post.images.push(base64Image)
+      const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+      const imageUrl = `/api/images/${result.id}`
+      post.images.push(imageUrl)
       await post.save()
       res.json(post)
     } else {
@@ -166,6 +195,11 @@ const removePostImage = async (req, res, next) => {
     const { id, index } = req.params
     const post = await OutreachPost.findById(id)
     if (post && post.images[index]) {
+      const imageUrl = post.images[index]
+      if (imageUrl.startsWith('/api/images/')) {
+          const imageId = imageUrl.split('/').pop()
+          await deleteFromGridFS(imageId)
+      }
       post.images.splice(index, 1)
       await post.save()
       res.json(post)

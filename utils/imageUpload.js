@@ -13,11 +13,7 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 1024 * 1024 * 10 } // 10MB limit
+  limits: { fileSize: 1024 * 1024 * 100 } // 100MB limit
 })
 
-const bufferToBase64 = (buffer, mimetype) => {
-  return `data:${mimetype};base64,${buffer.toString('base64')}`
-}
-
-module.exports = { upload, bufferToBase64 }
+module.exports = { upload }

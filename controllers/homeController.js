@@ -1,5 +1,5 @@
 const Home = require('../models/homeModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 const getHomeData = async (req, res, next) => {
   try {
@@ -42,14 +42,16 @@ const addHeroImage = async (req, res, next) => {
     let home = await Home.findOne()
     if (!home) home = await Home.create({})
     
-    const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
-    
     if (home.hero.images.length >= 4) {
       res.status(400)
       throw new Error('Max 4 hero images allowed')
     }
+
+    // Upload to GridFS
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
     
-    home.hero.images.push(base64Image)
+    home.hero.images.push(imageUrl)
     await home.save()
     res.json(home.hero.images)
   } catch (error) {
@@ -59,9 +61,17 @@ const addHeroImage = async (req, res, next) => {
 
 const deleteHeroImage = async (req, res, next) => {
   try {
-    const { index } = req.params
+    const index = parseInt(req.params.index, 10)
     let home = await Home.findOne()
     if (home && home.hero.images[index]) {
+      const imageUrl = home.hero.images[index]
+      
+      // Check if it's a GridFS image (starts with /api/images/)
+      if (imageUrl.startsWith('/api/images/')) {
+        const id = imageUrl.split('/').pop()
+        await deleteFromGridFS(id)
+      }
+
       home.hero.images.splice(index, 1)
       await home.save()
       res.json(home.hero.images)
@@ -83,13 +93,25 @@ const updateSnippetImage = async (req, res, next) => {
     let home = await Home.findOne()
     if (!home) home = await Home.create({})
     
-    const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    // Check if old image exists and is a GridFS url
+    if (home.snippets[snippetName] && home.snippets[snippetName].image) {
+      const oldImage = home.snippets[snippetName].image
+      if (oldImage.startsWith('/api/images/')) {
+        const id = oldImage.split('/').pop()
+        await deleteFromGridFS(id)
+      }
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
     
     if (home.snippets[snippetName]) {
-      home.snippets[snippetName].image = base64Image
+      home.snippets[snippetName].image = imageUrl
       await home.save()
       res.json(home.snippets[snippetName])
     } else {
+      // Clean up uploaded image if snippet name is invalid
+      await deleteFromGridFS(result.id)
       res.status(400)
       throw new Error('Invalid snippet name')
     }
@@ -99,19 +121,39 @@ const updateSnippetImage = async (req, res, next) => {
 }
 
 const updateHeaderLogo = async (req, res, next) => {
+  console.log('[HomeController] updateHeaderLogo called');
   try {
     if (!req.file) {
-      throw new Error('No image file provided')
+      console.error('[HomeController] No file in request');
+      throw new Error('No image file provided');
     }
+    console.log(`[HomeController] File received: ${req.file.originalname}, size: ${req.file.size}`);
+
     let home = await Home.findOne()
     if (!home) home = await Home.create({})
     
-    const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    // Check if old image exists and is a GridFS url
+    if (home.header && home.header.logo) {
+      const oldImage = home.header.logo
+      if (oldImage.startsWith('/api/images/')) {
+        const id = oldImage.split('/').pop()
+        console.log(`[HomeController] Deleting old logo: ${id}`);
+        await deleteFromGridFS(id)
+      }
+    }
+
+    console.log('[HomeController] Uploading new logo to GridFS');
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    console.log(`[HomeController] Upload success, ID: ${result.id}`);
+    const imageUrl = `/api/images/${result.id}`
+    console.log(`[HomeController] Saving logo URL: ${imageUrl}`);
     
-    home.header.logo = base64Image
+    home.header.logo = imageUrl
     await home.save()
+    console.log('[HomeController] Home document updated with new logo URL');
     res.json(home.header) // Return updated header object
   } catch (error) {
+    console.error('[HomeController] Error in updateHeaderLogo:', error);
     next(error)
   }
 }

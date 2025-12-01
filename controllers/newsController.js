@@ -1,5 +1,5 @@
 const { NewsHeader, NewsPost } = require('../models/newsModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 // Header Controllers
 const getNewsHeader = async (req, res, next) => {
@@ -34,7 +34,16 @@ const updateNewsHeaderImage = async (req, res, next) => {
     let header = await NewsHeader.findOne()
     if (!header) header = await NewsHeader.create({})
     
-    header.image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    // Check if old image exists and is a GridFS url
+    if (header.image && header.image.startsWith('/api/images/')) {
+        const id = header.image.split('/').pop()
+        await deleteFromGridFS(id)
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
+    
+    header.image = imageUrl
     await header.save()
     res.json(header)
   } catch (error) {
@@ -98,6 +107,14 @@ const deleteNewsPost = async (req, res, next) => {
   try {
     const post = await NewsPost.findById(req.params.id)
     if (post) {
+      if (post.images && post.images.length > 0) {
+          for (const img of post.images) {
+              if (img.startsWith('/api/images/')) {
+                  const id = img.split('/').pop()
+                  await deleteFromGridFS(id)
+              }
+          }
+      }
       await post.deleteOne()
       res.json({ message: 'Post removed' })
     } else {
@@ -115,8 +132,9 @@ const addPostImage = async (req, res, next) => {
     const post = await NewsPost.findById(req.params.id)
     
     if (post) {
-      const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
-      post.images.push(base64Image)
+      const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+      const imageUrl = `/api/images/${result.id}`
+      post.images.push(imageUrl)
       await post.save()
       res.json(post)
     } else {
@@ -134,6 +152,11 @@ const removePostImage = async (req, res, next) => {
     const post = await NewsPost.findById(id)
     
     if (post && post.images[index]) {
+      const imageUrl = post.images[index]
+      if (imageUrl.startsWith('/api/images/')) {
+          const imageId = imageUrl.split('/').pop()
+          await deleteFromGridFS(imageId)
+      }
       post.images.splice(index, 1)
       await post.save()
       res.json(post)

@@ -1,5 +1,5 @@
 const About = require('../models/aboutModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 const getAboutData = async (req, res, next) => {
   try {
@@ -39,13 +39,24 @@ const updateSectionImage = async (req, res, next) => {
     let about = await About.findOne()
     if (!about) about = await About.create({})
     
-    const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    // Check if old image exists and is a GridFS url
+    if (about[sectionName] && about[sectionName].image) {
+        const oldImage = about[sectionName].image
+        if (oldImage.startsWith('/api/images/')) {
+            const id = oldImage.split('/').pop()
+            await deleteFromGridFS(id)
+        }
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
     
     if (about[sectionName]) {
-      about[sectionName].image = base64Image
+      about[sectionName].image = imageUrl
       await about.save()
       res.json(about[sectionName])
     } else {
+      await deleteFromGridFS(result.id)
       res.status(400)
       throw new Error('Invalid section name')
     }
@@ -62,13 +73,24 @@ const updateOtherSectionImage = async (req, res, next) => {
     let about = await About.findOne()
     if (!about) about = await About.create({})
     
-    const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    // Check if old image exists and is a GridFS url
+    if (about.otherSections[index] && about.otherSections[index].image) {
+        const oldImage = about.otherSections[index].image
+        if (oldImage.startsWith('/api/images/')) {
+            const id = oldImage.split('/').pop()
+            await deleteFromGridFS(id)
+        }
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
     
     if (about.otherSections[index]) {
-      about.otherSections[index].image = base64Image
+      about.otherSections[index].image = imageUrl
       await about.save()
       res.json(about.otherSections[index])
     } else {
+      await deleteFromGridFS(result.id)
       res.status(400)
       throw new Error('Invalid section index')
     }

@@ -1,5 +1,5 @@
 const GalleryItem = require('../models/galleryModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 const getGalleryItems = async (req, res, next) => {
   try {
@@ -14,11 +14,12 @@ const addGalleryItem = async (req, res, next) => {
   try {
     if (!req.file) throw new Error('No image file provided')
     
-    const base64Image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
     const { caption, category } = req.body
     
     const item = await GalleryItem.create({
-      image: base64Image,
+      image: imageUrl,
       caption: caption || '',
       category: category || 'General'
     })
@@ -33,6 +34,10 @@ const deleteGalleryItem = async (req, res, next) => {
   try {
     const item = await GalleryItem.findById(req.params.id)
     if (item) {
+      if (item.image && item.image.startsWith('/api/images/')) {
+          const id = item.image.split('/').pop()
+          await deleteFromGridFS(id)
+      }
       await item.deleteOne()
       res.json({ message: 'Item removed' })
     } else {

@@ -1,5 +1,5 @@
 const Contact = require('../models/contactModel')
-const { bufferToBase64 } = require('../utils/imageUpload')
+const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 const getContactData = async (req, res, next) => {
   try {
@@ -37,7 +37,16 @@ const updateContactImage = async (req, res, next) => {
     let contact = await Contact.findOne()
     if (!contact) contact = await Contact.create({})
     
-    contact.image = bufferToBase64(req.file.buffer, req.file.mimetype)
+    // Check if old image exists and is a GridFS url
+    if (contact.image && contact.image.startsWith('/api/images/')) {
+        const id = contact.image.split('/').pop()
+        await deleteFromGridFS(id)
+    }
+
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    const imageUrl = `/api/images/${result.id}`
+    
+    contact.image = imageUrl
     await contact.save()
     res.json(contact)
   } catch (error) {
