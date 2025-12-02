@@ -12,19 +12,27 @@ const getGalleryItems = async (req, res, next) => {
 
 const addGalleryItem = async (req, res, next) => {
   try {
-    if (!req.file) throw new Error('No image file provided')
+    if ((!req.files || req.files.length === 0) && !req.file) {
+      throw new Error('No image files provided')
+    }
     
-    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
-    const imageUrl = `/api/images/${result.id}`
+    const files = req.files || [req.file];
     const { caption, category } = req.body
+    const createdItems = [];
+
+    for (const file of files) {
+        const result = await uploadToGridFS(file.buffer, file.originalname, file.mimetype)
+        const imageUrl = `/api/images/${result.id}`
+        
+        const item = await GalleryItem.create({
+          image: imageUrl,
+          caption: caption || '',
+          category: category || 'General'
+        })
+        createdItems.push(item)
+    }
     
-    const item = await GalleryItem.create({
-      image: imageUrl,
-      caption: caption || '',
-      category: category || 'General'
-    })
-    
-    res.status(201).json(item)
+    res.status(201).json(createdItems)
   } catch (error) {
     next(error)
   }

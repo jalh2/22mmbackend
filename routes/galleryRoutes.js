@@ -5,7 +5,7 @@ const { protect, admin } = require('../middleware/authMiddleware')
 const { upload } = require('../utils/imageUpload')
 
 router.get('/', getGalleryItems)
-router.post('/', protect, admin, upload.single('image'), addGalleryItem)
+router.post('/', protect, admin, upload.array('images', 10), addGalleryItem)
 router.delete('/:id', protect, admin, deleteGalleryItem)
 
 module.exports = router
