@@ -65,8 +65,8 @@ const updateInfo = async (req, res, next) => {
     let info = await WorkshopInfo.findOne()
     if (!info) info = await WorkshopInfo.create({})
     const { title, content } = req.body
-    if (title) info.title = title
-    if (content) info.content = content
+    if (title !== undefined) info.title = title
+    if (content !== undefined) info.content = content
     await info.save()
     res.json(info)
   } catch (error) {
@@ -136,7 +136,7 @@ const updatePost = async (req, res, next) => {
     const post = await WorkshopPost.findById(req.params.id)
     if (post) {
       if (title) post.title = title
-      if (description) post.description = description
+      if (description !== undefined) post.description = description
       await post.save()
       res.json(post)
     } else {

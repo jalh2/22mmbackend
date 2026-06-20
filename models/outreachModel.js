@@ -13,14 +13,30 @@ const outreachInfoSchema = mongoose.Schema({
 }, { timestamps: true })
 
 const outreachPostSchema = mongoose.Schema({
-  title: { type: String, required: true },
-  description: { type: String, required: true },
+  title: { type: String, default: '' },
+  description: { type: String, default: '' },
   images: [String],
   publishedAt: { type: Date, default: Date.now }
+}, { timestamps: true })
+
+const outreachSectionPostSchema = mongoose.Schema({
+  title: { type: String, default: '' },
+  description: { type: String, default: '' },
+  images: [String],
+  publishedAt: { type: Date, default: Date.now }
+}, { timestamps: true })
+
+const outreachSectionSchema = mongoose.Schema({
+  title: { type: String, default: '' },
+  description: { type: String, default: '' },
+  image: String,
+  posts: [outreachSectionPostSchema],
+  order: { type: Number, default: 0 }
 }, { timestamps: true })
 
 const OutreachHeader = mongoose.model('OutreachHeader', outreachHeaderSchema)
 const OutreachInfo = mongoose.model('OutreachInfo', outreachInfoSchema)
 const OutreachPost = mongoose.model('OutreachPost', outreachPostSchema)
+const OutreachSection = mongoose.model('OutreachSection', outreachSectionSchema)
 
-module.exports = { OutreachHeader, OutreachInfo, OutreachPost }
+module.exports = { OutreachHeader, OutreachInfo, OutreachPost, OutreachSection }

@@ -1,4 +1,4 @@
-const { OutreachHeader, OutreachInfo, OutreachPost } = require('../models/outreachModel')
+const { OutreachHeader, OutreachInfo, OutreachPost, OutreachSection } = require('../models/outreachModel')
 const { uploadToGridFS, deleteFromGridFS } = require('../utils/gridfs')
 
 // Header
@@ -65,8 +65,8 @@ const updateInfo = async (req, res, next) => {
     let info = await OutreachInfo.findOne()
     if (!info) info = await OutreachInfo.create({})
     const { title, content } = req.body
-    if (title) info.title = title
-    if (content) info.content = content
+    if (title !== undefined) info.title = title
+    if (content !== undefined) info.content = content
     await info.save()
     res.json(info)
   } catch (error) {
@@ -135,8 +135,8 @@ const updatePost = async (req, res, next) => {
     const { title, description } = req.body
     const post = await OutreachPost.findById(req.params.id)
     if (post) {
-      if (title) post.title = title
-      if (description) post.description = description
+      if (title !== undefined) post.title = title
+      if (description !== undefined) post.description = description
       await post.save()
       res.json(post)
     } else {
@@ -212,9 +212,143 @@ const removePostImage = async (req, res, next) => {
   }
 }
 
+// Sections
+const getSections = async (req, res, next) => {
+  try {
+    const sections = await OutreachSection.find().sort({ order: 1 })
+    res.json(sections)
+  } catch (error) { next(error) }
+}
+
+const createSection = async (req, res, next) => {
+  try {
+    const { title, description } = req.body
+    const count = await OutreachSection.countDocuments()
+    const section = await OutreachSection.create({ title: title || '', description: description || '', posts: [], order: count })
+    res.status(201).json(section)
+  } catch (error) { next(error) }
+}
+
+const updateSection = async (req, res, next) => {
+  try {
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    const { title, description } = req.body
+    if (title !== undefined) section.title = title
+    if (description !== undefined) section.description = description
+    await section.save()
+    res.json(section)
+  } catch (error) { next(error) }
+}
+
+const deleteSection = async (req, res, next) => {
+  try {
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    // Delete all section post images from GridFS
+    for (const post of section.posts) {
+      for (const img of post.images || []) {
+        if (img.startsWith('/api/images/')) await deleteFromGridFS(img.split('/').pop())
+      }
+    }
+    if (section.image && section.image.startsWith('/api/images/')) {
+      await deleteFromGridFS(section.image.split('/').pop())
+    }
+    await section.deleteOne()
+    res.json({ message: 'Section removed' })
+  } catch (error) { next(error) }
+}
+
+const updateSectionImage = async (req, res, next) => {
+  try {
+    if (!req.file) throw new Error('No image file provided')
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    if (section.image && section.image.startsWith('/api/images/')) {
+      await deleteFromGridFS(section.image.split('/').pop())
+    }
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    section.image = `/api/images/${result.id}`
+    await section.save()
+    res.json(section)
+  } catch (error) { next(error) }
+}
+
+const createSectionPost = async (req, res, next) => {
+  try {
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    const { title, description } = req.body
+    section.posts.push({ title: title || '', description: description || '', images: [] })
+    await section.save()
+    res.status(201).json(section)
+  } catch (error) { next(error) }
+}
+
+const updateSectionPost = async (req, res, next) => {
+  try {
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    const post = section.posts.id(req.params.postId)
+    if (!post) { res.status(404); throw new Error('Post not found') }
+    const { title, description } = req.body
+    if (title !== undefined) post.title = title
+    if (description !== undefined) post.description = description
+    await section.save()
+    res.json(section)
+  } catch (error) { next(error) }
+}
+
+const deleteSectionPost = async (req, res, next) => {
+  try {
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    const post = section.posts.id(req.params.postId)
+    if (!post) { res.status(404); throw new Error('Post not found') }
+    for (const img of post.images || []) {
+      if (img.startsWith('/api/images/')) await deleteFromGridFS(img.split('/').pop())
+    }
+    post.deleteOne()
+    await section.save()
+    res.json(section)
+  } catch (error) { next(error) }
+}
+
+const addSectionPostImage = async (req, res, next) => {
+  try {
+    if (!req.file) throw new Error('No image file provided')
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    const post = section.posts.id(req.params.postId)
+    if (!post) { res.status(404); throw new Error('Post not found') }
+    const result = await uploadToGridFS(req.file.buffer, req.file.originalname, req.file.mimetype)
+    post.images.push(`/api/images/${result.id}`)
+    await section.save()
+    res.json(section)
+  } catch (error) { next(error) }
+}
+
+const removeSectionPostImage = async (req, res, next) => {
+  try {
+    const section = await OutreachSection.findById(req.params.id)
+    if (!section) { res.status(404); throw new Error('Section not found') }
+    const post = section.posts.id(req.params.postId)
+    if (!post) { res.status(404); throw new Error('Post not found') }
+    const imageUrl = post.images[req.params.index]
+    if (!imageUrl) { res.status(404); throw new Error('Image not found') }
+    if (imageUrl.startsWith('/api/images/')) await deleteFromGridFS(imageUrl.split('/').pop())
+    post.images.splice(req.params.index, 1)
+    await section.save()
+    res.json(section)
+  } catch (error) { next(error) }
+}
+
 module.exports = {
   getHeader, updateHeader, updateHeaderImage,
   getInfo, updateInfo, updateInfoImage,
   getPosts, getPostById, createPost, updatePost, deletePost,
-  addPostImage, removePostImage
+  addPostImage, removePostImage,
+  getSections, createSection, updateSection, deleteSection, updateSectionImage,
+  createSectionPost, updateSectionPost, deleteSectionPost,
+  addSectionPostImage, removeSectionPostImage
 }

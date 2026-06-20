@@ -14,7 +14,7 @@ const workshopInfoSchema = mongoose.Schema({
 
 const workshopPostSchema = mongoose.Schema({
   title: { type: String, required: true },
-  description: { type: String, required: true },
+  description: { type: String, default: '' },
   images: [String],
   publishedAt: { type: Date, default: Date.now }
 }, { timestamps: true })
